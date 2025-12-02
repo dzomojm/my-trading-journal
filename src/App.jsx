@@ -1,10 +1,12 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { initializeApp } from 'firebase/app';
+import { getAnalytics } from "firebase/analytics";
 import { 
   getAuth, 
   onAuthStateChanged, 
-  signInAnonymously, 
-  signInWithCustomToken 
+  GoogleAuthProvider, 
+  signInWithPopup, 
+  signOut 
 } from 'firebase/auth';
 import { 
   getFirestore, 
@@ -19,61 +21,35 @@ import {
   orderBy 
 } from 'firebase/firestore';
 import { 
-  LineChart, 
-  Wallet, 
-  BookOpen, 
-  Target, 
-  Plus, 
-  Trash2, 
-  Edit2, 
-  Save, 
-  X, 
-  TrendingUp, 
-  Activity,
-  Calendar,
-  ChevronDown,
-  Sparkles,
-  Brain,
-  Loader2,
-  BarChart2,
-  PieChart,
-  Filter,
-  Folder,
-  ArrowLeft,
-  Globe,
-  Clock,
-  Printer,
-  FileSpreadsheet,
-  AlertTriangle,
-  Copy,
-  CheckCircle,
-  AlertCircle,
-  XCircle
+  LineChart, Wallet, BookOpen, Target, Plus, Trash2, Edit2, Save, X, 
+  TrendingUp, Activity, Calendar, ChevronDown, Sparkles, Brain, Loader2, 
+  BarChart2, Filter, Folder, ArrowLeft, Globe, Clock, Printer, 
+  FileSpreadsheet, AlertTriangle, Copy, CheckCircle, AlertCircle, XCircle, LogOut
 } from 'lucide-react';
 
 // --- Firebase Configuration ---
-// I have inserted your keys here. 
 const defaultLocalConfig = {
   apiKey: "AIzaSyBa4B3JSfx_aL3ki1kJMvBcxLq5Bz00IrQ",
   authDomain: "mytradingjournal-f3f54.firebaseapp.com",
   projectId: "mytradingjournal-f3f54",
   storageBucket: "mytradingjournal-f3f54.firebasestorage.app",
   messagingSenderId: "1072584607970",
-  appId: "1:1072584607970:web:355f00919aaab1531076bb"
+  appId: "1:1072584607970:web:355f00919aaab1531076bb",
+  measurementId: "G-0CKZ4RX6W1"
 };
 
 const firebaseConfig = typeof __firebase_config !== 'undefined' 
   ? JSON.parse(__firebase_config) 
   : defaultLocalConfig;
 
-// FIX: Force this to true since your keys are now hardcoded above.
-const isConfigured = true;
+const isConfigured = firebaseConfig.apiKey !== "REPLACE_WITH_YOUR_API_KEY";
 
 const app = isConfigured ? initializeApp(firebaseConfig) : null;
 const auth = isConfigured ? getAuth(app) : null;
 const db = isConfigured ? getFirestore(app) : null;
+const analytics = isConfigured ? getAnalytics(app) : null;
 
-// FIX: Ensure valid app ID for database paths
+// Sanitize App ID
 const rawAppId = typeof __app_id !== 'undefined' ? __app_id : 'trade-sync-v1';
 const appId = rawAppId.replace(/[^a-zA-Z0-9_-]/g, '_');
 
@@ -90,48 +66,31 @@ const COMMON_MISTAKES = ['None (Good Trade)', 'Chasing Price', 'Revenge Trading'
 
 // --- Gemini API Helper ---
 const callGemini = async (prompt) => {
-  // Optional: Add your Gemini API Key here if you want AI features locally
   const apiKey = ""; 
-  
   if (!apiKey && typeof __firebase_config === 'undefined') return "AI features require a Gemini API Key in src/App.jsx";
-  
   try {
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
-      }
-    );
+    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
+    });
     const data = await response.json();
     return data.candidates?.[0]?.content?.parts?.[0]?.text || "No response generated.";
-  } catch (error) {
-    return "Error contacting AI service.";
-  }
+  } catch (error) { return "Error contacting AI service."; }
 };
 
-// --- Sub-Components ---
+// --- Components ---
 const Toast = ({ message, type, onClose }) => {
   useEffect(() => { const t = setTimeout(onClose, 3000); return () => clearTimeout(t); }, [onClose]);
   const displayMsg = typeof message === 'object' ? JSON.stringify(message) : message;
-  
   return (
     <div className={`fixed bottom-6 right-6 flex items-center gap-3 px-4 py-3 rounded-lg shadow-2xl border z-50 animate-in slide-in-from-bottom-5 fade-in duration-300 ${type === 'success' ? 'bg-slate-900 border-emerald-500/50 text-emerald-400' : 'bg-slate-900 border-red-500/50 text-red-400'}`}>
-      {type === 'success' ? <CheckCircle size={20} /> : <AlertCircle size={20} />}
-      <span className="text-sm font-semibold">{displayMsg}</span>
-      <button onClick={onClose} className="ml-2 opacity-50 hover:opacity-100"><XCircle size={16}/></button>
+      {type === 'success' ? <CheckCircle size={20} /> : <AlertCircle size={20} />} <span className="text-sm font-semibold">{displayMsg}</span> <button onClick={onClose} className="ml-2 opacity-50 hover:opacity-100"><XCircle size={16}/></button>
     </div>
   );
 };
 
 const StatCard = ({ title, value, subtext, icon: Icon, colorClass }) => (
   <div className="bg-slate-800 border border-slate-700 rounded-lg p-5 flex items-start justify-between shadow-sm print:border-gray-300 print:bg-white print:text-black">
-    <div>
-      <p className="text-slate-400 text-sm font-medium mb-1 print:text-gray-600">{title}</p>
-      <h3 className="text-2xl font-bold text-slate-100 print:text-black">{value}</h3>
-      {subtext && typeof subtext !== 'object' && <p className={`text-xs mt-2 ${colorClass} print:text-black font-medium`}>{subtext}</p>}
-    </div>
+    <div><p className="text-slate-400 text-sm font-medium mb-1 print:text-gray-600">{title}</p><h3 className="text-2xl font-bold text-slate-100 print:text-black">{value}</h3>{subtext && typeof subtext !== 'object' && <p className={`text-xs mt-2 ${colorClass} print:text-black font-medium`}>{subtext}</p>}</div>
     <div className={`p-3 rounded-md bg-slate-700/50 ${colorClass} print:bg-gray-100 print:text-black`}><Icon size={20} /></div>
   </div>
 );
@@ -150,38 +109,86 @@ const Modal = ({ isOpen, onClose, title, children }) => {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 animate-in fade-in duration-200 print:hidden">
       <div className="bg-slate-900 border border-slate-700 rounded-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-2xl">
-        <div className="flex justify-between items-center p-6 border-b border-slate-800 sticky top-0 bg-slate-900 z-10">
-          <h2 className="text-xl font-bold text-white flex items-center gap-2">{title}</h2>
-          <button onClick={onClose} className="text-slate-400 hover:text-white p-1 hover:bg-slate-800 rounded-full"><X size={24} /></button>
-        </div>
-        <div className="p-6">{children}</div>
+        <div className="flex justify-between items-center p-6 border-b border-slate-800 sticky top-0 bg-slate-900 z-10"><h2 className="text-xl font-bold text-white flex items-center gap-2">{title}</h2><button onClick={onClose} className="text-slate-400 hover:text-white p-1 hover:bg-slate-800 rounded-full"><X size={24} /></button></div><div className="p-6">{children}</div>
       </div>
     </div>
   );
 };
 
 export default function App() {
+  const [user, setUser] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true); 
+  
+  useEffect(() => {
+    if (!auth) return;
+    const unsubscribe = onAuthStateChanged(auth, (u) => {
+      setUser(u);
+      setAuthLoading(false);
+    });
+    return () => unsubscribe();
+  }, []);
+
+  const handleLogin = async () => {
+    try {
+      const provider = new GoogleAuthProvider();
+      await signInWithPopup(auth, provider);
+    } catch (error) {
+      console.error("Login failed:", error);
+      alert("Login failed. Check console for details.");
+    }
+  };
+
+  const handleLogout = async () => {
+    await signOut(auth);
+  };
+
+  // --- Configuration Check ---
   if (!isConfigured) {
     return (
       <div className="min-h-screen bg-slate-950 text-white flex items-center justify-center p-4">
         <div className="max-w-md w-full bg-slate-900 border border-red-500/50 rounded-xl p-8 shadow-2xl">
           <h2 className="text-2xl font-bold text-red-400 mb-4 flex items-center gap-3"><AlertTriangle size={28} /> Setup Required</h2>
-          <p className="text-slate-300 mb-6">The app cannot connect to the database because your Firebase keys are missing.</p>
-          <div className="bg-slate-950 p-4 rounded-lg border border-slate-800 mb-6">
-            <h3 className="text-sm font-bold text-slate-400 uppercase mb-2">How to fix:</h3>
-            <ol className="list-decimal list-inside text-sm text-slate-400 space-y-2">
-              <li>Open <code>src/App.jsx</code></li>
-              <li>Scroll to line ~45</li>
-              <li>Replace <code>defaultLocalConfig</code> values with your Firebase keys.</li>
-            </ol>
-          </div>
+          <p className="text-slate-300 mb-6">Replace <code>defaultLocalConfig</code> in <code>src/App.jsx</code> with your Firebase keys.</p>
           <button onClick={() => window.location.reload()} className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3 rounded-lg transition-colors">Reload App</button>
         </div>
       </div>
     );
   }
 
-  const [user, setUser] = useState(null);
+  // --- Login Screen ---
+  if (authLoading) return <div className="min-h-screen bg-slate-950 flex items-center justify-center text-slate-400"><Loader2 className="animate-spin w-8 h-8 text-emerald-500" /></div>;
+
+  if (!user) {
+    return (
+      <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center p-4">
+        <div className="text-center mb-8">
+          <div className="bg-emerald-600 p-3 rounded-xl inline-block mb-4 shadow-lg shadow-emerald-900/50">
+            <TrendingUp className="text-white w-12 h-12" />
+          </div>
+          <h1 className="text-4xl font-bold text-white mb-2 tracking-tight">TradeSync</h1>
+          <p className="text-slate-400">Your Personal Trading Journal</p>
+        </div>
+        
+        <button 
+          onClick={handleLogin}
+          className="bg-white text-slate-900 hover:bg-slate-100 px-8 py-3 rounded-lg font-bold flex items-center gap-3 transition-transform active:scale-95 shadow-xl"
+        >
+          <svg className="w-5 h-5" viewBox="0 0 24 24"><path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/><path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/><path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/><path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/></svg>
+          Sign in with Google
+        </button>
+        <p className="text-xs text-slate-600 mt-8 max-w-xs text-center">
+          By signing in, you ensure your trading data is synced securely across all your devices.
+        </p>
+      </div>
+    );
+  }
+
+  // --- Main App Content ---
+  return <AuthenticatedApp user={user} handleLogout={handleLogout} appId={appId} />;
+}
+
+// Extracted main app logic to keep file clean
+function AuthenticatedApp({ user, handleLogout, appId }) {
   const [activeTab, setActiveTab] = useState('dashboard');
   const [toast, setToast] = useState(null);
   const [trades, setTrades] = useState([]);
@@ -221,22 +228,13 @@ export default function App() {
 
   const showToast = (msg, type = 'success') => setToast({ message: msg, type });
 
+  // Data Fetching
   useEffect(() => {
-    const initAuth = async () => {
-      if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) await signInWithCustomToken(auth, __initial_auth_token);
-      else await signInAnonymously(auth);
-    };
-    initAuth();
-    return onAuthStateChanged(auth, setUser);
-  }, []);
-
-  useEffect(() => {
-    if (!user) return;
     const unsubTrades = onSnapshot(query(collection(db, 'artifacts', appId, 'users', user.uid, 'trades')), (s) => {
       const d = s.docs.map(doc => ({ id: doc.id, ...doc.data() }));
       d.sort((a, b) => new Date(b.entryDate) - new Date(a.entryDate));
       setTrades(d);
-    }, (err) => { console.error("Trades Sync Error:", err); });
+    }, (err) => console.error("Trades Sync Error:", err));
 
     const unsubStrats = onSnapshot(query(collection(db, 'artifacts', appId, 'users', user.uid, 'strategies'), orderBy('createdAt', 'desc')), (s) => {
       setStrategies(s.docs.map(doc => ({ id: doc.id, ...doc.data() })));
@@ -244,33 +242,18 @@ export default function App() {
     }, (err) => { console.error("Strategy Sync Error:", err); setIsDataLoaded(true); });
 
     return () => { unsubTrades(); unsubStrats(); };
-  }, [user]);
+  }, [user, appId]);
 
   const checkDateFilter = useCallback((dateStr, filter) => {
     if (filter === 'all') return true;
-    const date = new Date(dateStr);
-    const today = new Date();
-    
-    if (filter === 'custom' && customDateFilter) {
-      return dateStr === customDateFilter;
-    }
-    
-    const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-    const t = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-
-    if (filter === 'today') return d.getTime() === t.getTime();
-    if (filter === 'yesterday') {
-      const y = new Date(t);
-      y.setDate(t.getDate() - 1);
-      return d.getTime() === y.getTime();
-    }
-    if (filter === 'week') {
-      const dayOfWeek = t.getDay(); 
-      const diff = t.getDate() - dayOfWeek + (dayOfWeek === 0 ? -6 : 1);
-      const monday = new Date(t.setDate(diff));
-      return d >= monday;
-    }
-    if (filter === 'month') return d.getMonth() === today.getMonth() && d.getFullYear() === today.getFullYear();
+    if (filter === 'custom' && customDateFilter) return dateStr === customDateFilter;
+    const d = new Date(dateStr); const today = new Date();
+    const d0 = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    const t0 = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+    if (filter === 'today') return d0.getTime() === t0.getTime();
+    if (filter === 'yesterday') { const y = new Date(t0); y.setDate(y.getDate()-1); return d0.getTime() === y.getTime(); }
+    if (filter === 'week') { const day = t0.getDay(); const diff = t0.getDate() - day + (day === 0 ? -6 : 1); const mon = new Date(t0.setDate(diff)); return d0 >= mon; }
+    if (filter === 'month') return d0.getMonth() === t0.getMonth() && d0.getFullYear() === t0.getFullYear();
     return true;
   }, [customDateFilter]);
 
@@ -279,14 +262,11 @@ export default function App() {
       const matchStrategy = selectedStrategyFilter === 'all' || t.strategyId === selectedStrategyFilter;
       const matchSymbol = selectedSymbolFilter === 'all' || t.symbol === selectedSymbolFilter;
       let matchStatus = true;
-      
       if (selectedStatusFilter === 'closed') matchStatus = ['Closed', 'Win', 'Loss'].includes(t.status);
       else if (selectedStatusFilter === 'open') matchStatus = ['Open', 'Pending'].includes(t.status);
       else if (selectedStatusFilter === 'wins') matchStatus = (t.pnl > 0 && ['Closed', 'Win', 'Loss'].includes(t.status));
       else if (selectedStatusFilter === 'losses') matchStatus = (t.pnl <= 0 && ['Closed', 'Win', 'Loss'].includes(t.status));
-      
       const matchTime = checkDateFilter(t.entryDate, selectedTimeFilter);
-
       return matchStrategy && matchSymbol && matchStatus && matchTime;
     });
   }, [trades, selectedStrategyFilter, selectedSymbolFilter, selectedStatusFilter, selectedTimeFilter, checkDateFilter]);
@@ -304,7 +284,7 @@ export default function App() {
     const s = strategies.find(x => x.id === tradeForm.strategyId);
     if (!s || !s.assets || s.assets.length === 0) return PRESET_ASSETS;
     const f = {}; let has = false;
-    Object.keys(PRESET_ASSETS).forEach(c => { const m = PRESET_ASSETS[c].filter(a => s.assets.includes(a)); if(m.length){ f[c]=m; has=true; }});
+    Object.keys(PRESET_ASSETS).forEach(cat => { const m = PRESET_ASSETS[cat].filter(a => s.assets.includes(a)); if(m.length){ f[cat]=m; has=true; }});
     const flat = Object.values(PRESET_ASSETS).flat(); const cust = s.assets.filter(a => !flat.includes(a));
     if(cust.length) { f['Custom']=cust; has=true; }
     return has ? f : PRESET_ASSETS;
@@ -367,31 +347,24 @@ export default function App() {
   };
 
   const handleAnalyzeTrade = async (trade) => {
-    setIsAiLoading(true);
-    setIsAiAnalysisModalOpen(true);
-    setAiAnalysisResult(''); 
+    setIsAiLoading(true); setIsAiAnalysisModalOpen(true); setAiAnalysisResult(''); 
     const stratName = strategies.find(s => s.id === trade.strategyId)?.name || 'General';
     const prompt = `Analyze trade: Symbol ${trade.symbol}, ${trade.direction}, Entry ${trade.entryPrice}, Exit ${trade.exitPrice}, PnL ${trade.pnl}, Strategy ${stratName}, Emotion: ${trade.emotion}, Mistake: ${trade.mistake}, Reason: ${trade.entryReason}, Notes: "${trade.notes}". Give 3 bullet points: Technical rating, Psychology check, Tip for next time.`;
     const analysis = await callGemini(prompt);
-    setAiAnalysisResult(analysis);
-    setIsAiLoading(false);
+    setAiAnalysisResult(analysis); setIsAiLoading(false);
   };
 
   const handleExportCSV = () => {
     const h = ['Date','Symbol','Dir','Size','P&L','Balance','Mistake','Note'];
     const r = filteredTrades.map(t => [t.entryDate, t.symbol, t.direction, t.size, t.pnl, t.balance, t.mistake, `"${t.notes}"`]);
-    const c = [h.join(','), ...r.map(Row => Row.join(','))].join('\n');
-    const b = new Blob([c], {type:'text/csv'});
+    const csvContent = [h.join(','), ...r.map(row => row.join(','))].join('\n');
+    const b = new Blob([csvContent], {type:'text/csv'});
     const url = URL.createObjectURL(b); const a = document.createElement('a'); a.href=url; a.download='journal.csv'; a.click();
   };
 
   const FilterSelect = ({ value, onChange, options, icon: Icon }) => (
     <div className="relative">
-      <select
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="appearance-none bg-slate-800 text-white pl-9 pr-8 py-2 rounded-lg border border-slate-700 focus:outline-none focus:border-emerald-500 text-sm font-medium cursor-pointer hover:bg-slate-750 transition-colors print:hidden"
-      >
+      <select value={value} onChange={(e) => onChange(e.target.value)} className="appearance-none bg-slate-800 text-white pl-9 pr-8 py-2 rounded-lg border border-slate-700 focus:outline-none focus:border-emerald-500 text-sm font-medium cursor-pointer hover:bg-slate-750 transition-colors print:hidden">
         {options.map(opt => <option key={opt.val} value={opt.val}>{opt.label}</option>)}
       </select>
       <Icon size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 print:hidden" />
@@ -401,7 +374,7 @@ export default function App() {
 
   const formatCurrency = (val) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(val);
 
-  if (!user || !isDataLoaded) return <div className="min-h-screen bg-slate-950 flex items-center justify-center text-slate-400"><Activity className="w-10 h-10 mb-4 animate-spin text-emerald-500"/></div>;
+  if (!isDataLoaded) return <div className="min-h-screen bg-slate-950 flex items-center justify-center text-slate-400"><Activity className="w-10 h-10 mb-4 animate-spin text-emerald-500"/></div>;
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-200 font-sans selection:bg-emerald-500/30 print:bg-white print:text-black">
@@ -422,6 +395,13 @@ export default function App() {
             ))}
           </div>
         </div>
+        
+        {/* Logout Button (Desktop) */}
+        <div className="p-4 hidden md:block">
+          <button onClick={handleLogout} className="flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium text-red-400 hover:bg-slate-800 transition-colors w-full">
+            <LogOut size={20} /> Logout
+          </button>
+        </div>
       </nav>
 
       {/* Main */}
@@ -430,7 +410,10 @@ export default function App() {
         {/* Mobile Header */}
         <div className="md:hidden flex justify-between mb-6 items-center print:hidden">
           <div className="flex items-center gap-2"><div className="bg-emerald-600 p-1 rounded"><TrendingUp size={16} className="text-white"/></div><span className="font-bold text-white">TradeSync</span></div>
-          <button onClick={() => { setTradeForm(initialForm()); setIsTradeModalOpen(true); }} className="bg-emerald-600 text-white p-2 rounded-lg shadow-lg"><Plus size={20}/></button>
+          <div className="flex gap-2">
+            <button onClick={handleLogout} className="bg-slate-800 text-red-400 p-2 rounded-lg"><LogOut size={20}/></button>
+            <button onClick={() => { setTradeForm(initialForm()); setIsTradeModalOpen(true); }} className="bg-emerald-600 text-white p-2 rounded-lg shadow-lg"><Plus size={20}/></button>
+          </div>
         </div>
 
         {/* DASHBOARD */}
@@ -580,7 +563,7 @@ export default function App() {
                     {isEditingPlan ? (
                       <>
                         <h3 className="font-bold text-white mb-4">Allowed Assets</h3>
-                        <div className="space-y-4">{Object.keys(PRESET_ASSETS).map(c=><div key={c}><h4 className="text-xs uppercase text-slate-500 mb-2">{c}</h4><div className="flex flex-wrap gap-2">{PRESET_ASSETS[c].map(a=><button key={a} onClick={()=>{setTempStrategyAssets(p=>p.includes(a)?p.filter(x=>x!==a):[...p,a])}} className={`text-xs px-2 py-1 rounded ${tempStrategyAssets.includes(a)?'bg-emerald-600 text-white':'bg-slate-800 text-slate-400'}`}>{a}</button>)}</div></div>)}</div>
+                        <div className="space-y-4">{Object.keys(PRESET_ASSETS).map(cat=><div key={cat}><h4 className="text-xs uppercase text-slate-500 mb-2">{cat}</h4><div className="flex flex-wrap gap-2">{PRESET_ASSETS[cat].map(a=><button key={a} onClick={()=>{setTempStrategyAssets(p=>p.includes(a)?p.filter(x=>x!==a):[...p,a])}} className={`text-xs px-2 py-1 rounded ${tempStrategyAssets.includes(a)?'bg-emerald-600 text-white':'bg-slate-800 text-slate-400'}`}>{a}</button>)}</div></div>)}</div>
                       </>
                     ) : (
                       <>
@@ -588,7 +571,7 @@ export default function App() {
                         {(() => {
                           const errs = {}; trades.filter(t=>t.strategyId===viewingStrategy.id && t.mistake && t.mistake !== 'None (Good Trade)').forEach(t=>errs[t.mistake]=(errs[t.mistake]||0)+1);
                           const sorted = Object.entries(errs).sort((a,b)=>b[1]-a[1]);
-                          return sorted.length ? sorted.map(([m,c])=><div key={m} className="flex justify-between text-sm text-slate-300 mb-2"><span>{m}</span><span className="text-red-400">{c}x</span></div>) : <p className="text-slate-500 text-sm">No mistakes recorded.</p>;
+                          return sorted.length ? sorted.map(([m,count])=><div key={m} className="flex justify-between text-sm text-slate-300 mb-2"><span>{m}</span><span className="text-red-400">{count}x</span></div>) : <p className="text-slate-500 text-sm">No mistakes recorded.</p>;
                         })()}
                         <div className="mt-6 pt-6 border-t border-slate-800"><h4 className="font-bold text-white mb-2">Assets</h4><div className="flex flex-wrap gap-2">{viewingStrategy.assets?.map(a=><span key={a} className="text-xs bg-slate-800 px-2 py-1 rounded text-slate-300">{a}</span>)}</div></div>
                       </>
@@ -605,7 +588,7 @@ export default function App() {
       <Modal isOpen={isTradeModalOpen} onClose={() => setIsTradeModalOpen(false)} title={editingTrade ? "Edit Trade" : "Log Trade"}>
         <form onSubmit={handleSaveTrade} className="space-y-4">
           <div className="grid grid-cols-2 gap-4">
-            <div><label className="text-xs text-slate-400">Symbol</label>{isCustomSymbol ? <input required value={tradeForm.symbol} onChange={e=>setTradeForm({...tradeForm,symbol:e.target.value.toUpperCase()})} className="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-white" placeholder="Ticker"/> : <select required value={tradeForm.symbol} onChange={e=>setTradeForm({...tradeForm,symbol:e.target.value})} className="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-white"><option value="" disabled>Select</option>{Object.keys(activeStrategyAssets).map(c=><optgroup key={c} label={c}>{activeStrategyAssets[c].map(a=><option key={a} value={a}>{a}</option>)}</optgroup>)}</select>}</div>
+            <div><label className="text-xs text-slate-400">Symbol</label>{isCustomSymbol ? <input required value={tradeForm.symbol} onChange={e=>setTradeForm({...tradeForm,symbol:e.target.value.toUpperCase()})} className="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-white" placeholder="Ticker"/> : <select required value={tradeForm.symbol} onChange={e=>setTradeForm({...tradeForm,symbol:e.target.value})} className="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-white"><option value="" disabled>Select</option>{Object.keys(activeStrategyAssets).map(cat=><optgroup key={cat} label={cat}>{activeStrategyAssets[cat].map(a=><option key={a} value={a}>{a}</option>)}</optgroup>)}</select>}</div>
             <div><label className="text-xs text-slate-400">Direction</label><select value={tradeForm.direction} onChange={e=>setTradeForm({...tradeForm,direction:e.target.value})} className="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-white"><option>Long</option><option>Short</option></select></div>
           </div>
           <div className="grid grid-cols-3 gap-4">
