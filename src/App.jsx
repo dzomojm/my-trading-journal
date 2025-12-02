@@ -42,7 +42,7 @@ const firebaseConfig = typeof __firebase_config !== 'undefined'
   ? JSON.parse(__firebase_config) 
   : defaultLocalConfig;
 
-const isConfigured = firebaseConfig.apiKey !== "REPLACE_WITH_YOUR_API_KEY";
+const isConfigured = true;
 
 const app = isConfigured ? initializeApp(firebaseConfig) : null;
 const auth = isConfigured ? getAuth(app) : null;
