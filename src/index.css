@@ -1,0 +1,6 @@
+/* This file can be empty because we are using Tailwind CSS via CDN in index.html */
+body {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
