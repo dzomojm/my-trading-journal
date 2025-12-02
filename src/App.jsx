@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 
 // --- Firebase Configuration ---
+// REPLACE with your actual keys from Firebase Console
 const defaultLocalConfig = {
   apiKey: "AIzaSyBa4B3JSfx_aL3ki1kJMvBcxLq5Bz00IrQ",
   authDomain: "mytradingjournal-f3f54.firebaseapp.com",
@@ -108,8 +109,8 @@ const Modal = ({ isOpen, onClose, title, children }) => {
   if (!isOpen) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 animate-in fade-in duration-200 print:hidden">
-      <div className="bg-slate-900 border border-slate-700 rounded-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-2xl">
-        <div className="flex justify-between items-center p-6 border-b border-slate-800 sticky top-0 bg-slate-900 z-10"><h2 className="text-xl font-bold text-white flex items-center gap-2">{title}</h2><button onClick={onClose} className="text-slate-400 hover:text-white p-1 hover:bg-slate-800 rounded-full"><X size={24} /></button></div><div className="p-6">{children}</div>
+      <div className="bg-slate-900 border border-slate-700 rounded-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-2xl flex flex-col">
+        <div className="flex justify-between items-center p-6 border-b border-slate-800 sticky top-0 bg-slate-900 z-10 flex-shrink-0"><h2 className="text-xl font-bold text-white flex items-center gap-2">{title}</h2><button onClick={onClose} className="text-slate-400 hover:text-white p-1 hover:bg-slate-800 rounded-full"><X size={24} /></button></div><div className="p-6 overflow-y-auto flex-1">{children}</div>
       </div>
     </div>
   );
@@ -142,20 +143,6 @@ export default function App() {
     await signOut(auth);
   };
 
-  // --- Configuration Check ---
-  if (!isConfigured) {
-    return (
-      <div className="min-h-screen bg-slate-950 text-white flex items-center justify-center p-4">
-        <div className="max-w-md w-full bg-slate-900 border border-red-500/50 rounded-xl p-8 shadow-2xl">
-          <h2 className="text-2xl font-bold text-red-400 mb-4 flex items-center gap-3"><AlertTriangle size={28} /> Setup Required</h2>
-          <p className="text-slate-300 mb-6">Replace <code>defaultLocalConfig</code> in <code>src/App.jsx</code> with your Firebase keys.</p>
-          <button onClick={() => window.location.reload()} className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3 rounded-lg transition-colors">Reload App</button>
-        </div>
-      </div>
-    );
-  }
-
-  // --- Login Screen ---
   if (authLoading) return <div className="min-h-screen bg-slate-950 flex items-center justify-center text-slate-400"><Loader2 className="animate-spin w-8 h-8 text-emerald-500" /></div>;
 
   if (!user) {
@@ -173,21 +160,15 @@ export default function App() {
           onClick={handleLogin}
           className="bg-white text-slate-900 hover:bg-slate-100 px-8 py-3 rounded-lg font-bold flex items-center gap-3 transition-transform active:scale-95 shadow-xl"
         >
-          <svg className="w-5 h-5" viewBox="0 0 24 24"><path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/><path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/><path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/><path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/></svg>
-          Sign in with Google
+          <span className="font-bold text-lg">G</span> Sign in with Google
         </button>
-        <p className="text-xs text-slate-600 mt-8 max-w-xs text-center">
-          By signing in, you ensure your trading data is synced securely across all your devices.
-        </p>
       </div>
     );
   }
 
-  // --- Main App Content ---
   return <AuthenticatedApp user={user} handleLogout={handleLogout} appId={appId} />;
 }
 
-// Extracted main app logic to keep file clean
 function AuthenticatedApp({ user, handleLogout, appId }) {
   const [activeTab, setActiveTab] = useState('dashboard');
   const [toast, setToast] = useState(null);
@@ -206,7 +187,6 @@ function AuthenticatedApp({ user, handleLogout, appId }) {
   // UI State
   const [isTradeModalOpen, setIsTradeModalOpen] = useState(false);
   const [editingTrade, setEditingTrade] = useState(null);
-  const [isCustomSymbol, setIsCustomSymbol] = useState(false);
   const [tradeForm, setTradeForm] = useState(initialForm());
   
   // Strategies
@@ -279,16 +259,24 @@ function AuthenticatedApp({ user, handleLogout, appId }) {
 
   const visibleDates = useMemo(() => Object.keys(groupedTrades).sort((a,b)=>new Date(b)-new Date(a)).slice(0, journalPage*5), [groupedTrades, journalPage]);
   
+  // Simplified: Get only the assets assigned to selected strategy for display
   const activeStrategyAssets = useMemo(() => {
-    if (!tradeForm.strategyId) return PRESET_ASSETS;
+    if (!tradeForm.strategyId) return []; // Return empty if no strategy selected
     const s = strategies.find(x => x.id === tradeForm.strategyId);
-    if (!s || !s.assets || s.assets.length === 0) return PRESET_ASSETS;
-    const f = {}; let has = false;
-    Object.keys(PRESET_ASSETS).forEach(cat => { const m = PRESET_ASSETS[cat].filter(a => s.assets.includes(a)); if(m.length){ f[cat]=m; has=true; }});
-    const flat = Object.values(PRESET_ASSETS).flat(); const cust = s.assets.filter(a => !flat.includes(a));
-    if(cust.length) { f['Custom']=cust; has=true; }
-    return has ? f : PRESET_ASSETS;
+    if (!s || !s.assets || s.assets.length === 0) return []; // Return empty if no assets in strategy
+    return s.assets; // Return just the array of asset strings
   }, [tradeForm.strategyId, strategies]);
+
+  // Auto-select asset when strategy changes
+  useEffect(() => {
+    if (isTradeModalOpen && tradeForm.strategyId) {
+       const s = strategies.find(x => x.id === tradeForm.strategyId);
+       // Only auto-select if symbol isn't already set or isn't valid for this strategy
+       if (s && s.assets && s.assets.length > 0 && (!tradeForm.symbol || !s.assets.includes(tradeForm.symbol))) {
+         setTradeForm(prev => ({...prev, symbol: s.assets[0]}));
+       }
+    }
+  }, [tradeForm.strategyId, isTradeModalOpen, strategies]);
 
   const stats = useMemo(() => {
     const closed = filteredTrades.filter(t => ['Closed', 'Win', 'Loss'].includes(t.status));
@@ -357,9 +345,15 @@ function AuthenticatedApp({ user, handleLogout, appId }) {
   const handleExportCSV = () => {
     const h = ['Date','Symbol','Dir','Size','P&L','Balance','Mistake','Note'];
     const r = filteredTrades.map(t => [t.entryDate, t.symbol, t.direction, t.size, t.pnl, t.balance, t.mistake, `"${t.notes}"`]);
-    const csvContent = [h.join(','), ...r.map(row => row.join(','))].join('\n');
-    const b = new Blob([csvContent], {type:'text/csv'});
+    const c = [h.join(','), ...r.map(Row => Row.join(','))].join('\n');
+    const b = new Blob([c], {type:'text/csv'});
     const url = URL.createObjectURL(b); const a = document.createElement('a'); a.href=url; a.download='journal.csv'; a.click();
+  };
+
+  const toggleStrategyAsset = (asset) => {
+    setTempStrategyAssets(prev => 
+      prev.includes(asset) ? prev.filter(a => a !== asset) : [...prev, asset]
+    );
   };
 
   const FilterSelect = ({ value, onChange, options, icon: Icon }) => (
@@ -395,8 +389,6 @@ function AuthenticatedApp({ user, handleLogout, appId }) {
             ))}
           </div>
         </div>
-        
-        {/* Logout Button (Desktop) */}
         <div className="p-4 hidden md:block">
           <button onClick={handleLogout} className="flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium text-red-400 hover:bg-slate-800 transition-colors w-full">
             <LogOut size={20} /> Logout
@@ -539,7 +531,7 @@ function AuthenticatedApp({ user, handleLogout, appId }) {
 
         {/* STRATEGIES */}
         {activeTab === 'strategies' && (
-          <div className="space-y-6 animate-in fade-in">
+          <div className="space-y-6 animate-in fade-in h-full flex flex-col">
             {!viewingStrategy ? (
               <>
                 <div className="flex justify-between items-center"><h2 className="text-2xl font-bold text-white">Strategies</h2><button onClick={handleCreateStrategy} className="bg-emerald-600 text-white px-4 py-2 rounded-lg flex gap-2 items-center"><Plus size={18}/> Create</button></div>
@@ -553,11 +545,11 @@ function AuthenticatedApp({ user, handleLogout, appId }) {
                 </div>
               </>
             ) : (
-              <>
-                <div className="flex justify-between items-center"><button onClick={()=>{setViewingStrategy(null)}} className="p-2 bg-slate-800 rounded text-slate-400"><ArrowLeft/></button><div className="flex gap-2">{isEditingPlan ? <><button onClick={()=>setIsEditingPlan(false)} className="px-4 py-2 bg-slate-800 text-white rounded">Cancel</button><button onClick={handleSaveStrategy} className="px-4 py-2 bg-emerald-600 text-white rounded">Save</button></> : <button onClick={()=>setIsEditingPlan(true)} className="px-4 py-2 bg-slate-800 text-emerald-400 border border-slate-700 rounded">Edit</button>}</div></div>
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 h-[70vh]">
-                  <div className="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-xl overflow-hidden p-6">
-                    {isEditingPlan ? <textarea value={tempPlanContent} onChange={e=>setTempPlanContent(e.target.value)} className="w-full h-full bg-transparent outline-none text-slate-300 resize-none font-mono"/> : <div className="prose prose-invert max-w-none whitespace-pre-wrap text-slate-300">{viewingStrategy.content}</div>}
+              <div className="flex flex-col h-[80vh]">
+                <div className="flex justify-between items-center mb-4"><button onClick={()=>{setViewingStrategy(null)}} className="p-2 bg-slate-800 rounded text-slate-400"><ArrowLeft/></button><div className="flex gap-2">{isEditingPlan ? <><button onClick={()=>setIsEditingPlan(false)} className="px-4 py-2 bg-slate-800 text-white rounded">Cancel</button><button onClick={handleSaveStrategy} className="px-4 py-2 bg-emerald-600 text-white rounded">Save</button></> : <button onClick={()=>setIsEditingPlan(true)} className="px-4 py-2 bg-slate-800 text-emerald-400 border border-slate-700 rounded">Edit</button>}</div></div>
+                <div className="flex-1 grid grid-cols-1 lg:grid-cols-3 gap-6 overflow-hidden">
+                  <div className="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-xl overflow-hidden flex flex-col">
+                    {isEditingPlan ? <textarea value={tempPlanContent} onChange={e=>setTempPlanContent(e.target.value)} className="flex-1 w-full bg-transparent p-6 outline-none text-slate-300 resize-none font-mono text-base"/> : <div className="flex-1 overflow-y-auto p-6 prose prose-invert max-w-none whitespace-pre-wrap text-slate-300 text-base">{viewingStrategy.content}</div>}
                   </div>
                   <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 overflow-y-auto">
                     {isEditingPlan ? (
@@ -578,7 +570,7 @@ function AuthenticatedApp({ user, handleLogout, appId }) {
                     )}
                   </div>
                 </div>
-              </>
+              </div>
             )}
           </div>
         )}
@@ -588,31 +580,38 @@ function AuthenticatedApp({ user, handleLogout, appId }) {
       <Modal isOpen={isTradeModalOpen} onClose={() => setIsTradeModalOpen(false)} title={editingTrade ? "Edit Trade" : "Log Trade"}>
         <form onSubmit={handleSaveTrade} className="space-y-4">
           <div className="grid grid-cols-2 gap-4">
-            <div><label className="text-xs text-slate-400">Symbol</label>{isCustomSymbol ? <input required value={tradeForm.symbol} onChange={e=>setTradeForm({...tradeForm,symbol:e.target.value.toUpperCase()})} className="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-white" placeholder="Ticker"/> : <select required value={tradeForm.symbol} onChange={e=>setTradeForm({...tradeForm,symbol:e.target.value})} className="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-white"><option value="" disabled>Select</option>{Object.keys(activeStrategyAssets).map(cat=><optgroup key={cat} label={cat}>{activeStrategyAssets[cat].map(a=><option key={a} value={a}>{a}</option>)}</optgroup>)}</select>}</div>
-            <div><label className="text-xs text-slate-400">Direction</label><select value={tradeForm.direction} onChange={e=>setTradeForm({...tradeForm,direction:e.target.value})} className="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-white"><option>Long</option><option>Short</option></select></div>
+             <div><label className="text-xs text-slate-400">Strategy</label><select value={tradeForm.strategyId} onChange={e=>setTradeForm({...tradeForm,strategyId:e.target.value})} className="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-white">{strategies.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></div>
+             <div>
+                {/* Symbol dropdown automatically populated based on strategy */}
+                <label className="text-xs text-slate-400">Symbol</label>
+                {activeStrategyAssets.length > 0 ? (
+                  <select required value={tradeForm.symbol} onChange={e=>setTradeForm({...tradeForm,symbol:e.target.value})} className="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-white">
+                     {activeStrategyAssets.map(a=><option key={a} value={a}>{a}</option>)}
+                  </select>
+                ) : (
+                  <input required value={tradeForm.symbol} onChange={e=>setTradeForm({...tradeForm,symbol:e.target.value.toUpperCase()})} className="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-white" placeholder="Select Strategy First" disabled={!tradeForm.strategyId}/>
+                )}
+             </div>
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+             <div><label className="text-xs text-slate-400">Direction</label><select value={tradeForm.direction} onChange={e=>setTradeForm({...tradeForm,direction:e.target.value})} className="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-white"><option>Long</option><option>Short</option></select></div>
+             <div><label className="text-xs text-slate-400">Date</label><input type="date" required value={tradeForm.entryDate} onChange={e=>setTradeForm({...tradeForm,entryDate:e.target.value})} className="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-white"/></div>
           </div>
           <div className="grid grid-cols-3 gap-4">
             <div><label className="text-xs text-slate-400">Entry</label><input type="number" step="any" value={tradeForm.entryPrice} onChange={e=>setTradeForm({...tradeForm,entryPrice:e.target.value})} className="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-white"/></div>
             <div><label className="text-xs text-slate-400">Exit</label><input type="number" step="any" value={tradeForm.exitPrice} onChange={e=>setTradeForm({...tradeForm,exitPrice:e.target.value})} className="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-white"/></div>
-            <div><label className="text-xs text-slate-400">Date</label><input type="date" required value={tradeForm.entryDate} onChange={e=>setTradeForm({...tradeForm,entryDate:e.target.value})} className="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-white"/></div>
+            <div><label className="text-xs text-slate-400">Lot Size</label><input type="number" step="any" value={tradeForm.size} onChange={e=>setTradeForm({...tradeForm,size:e.target.value})} className="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-white"/></div>
           </div>
           <div className="grid grid-cols-3 gap-4 bg-slate-800/30 p-3 rounded border border-slate-800">
             <div><label className="text-xs text-slate-400">Risk $</label><input type="number" step="any" value={tradeForm.risk} onChange={e=>setTradeForm({...tradeForm,risk:e.target.value})} className="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-white"/></div>
             <div><label className="text-xs text-slate-400">Reward $</label><input type="number" step="any" value={tradeForm.reward} onChange={e=>setTradeForm({...tradeForm,reward:e.target.value})} className="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-white"/></div>
-            <div><label className="text-xs text-slate-400">Bal $</label><input type="number" step="any" value={tradeForm.balance} onChange={e=>setTradeForm({...tradeForm,balance:e.target.value})} className="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-white"/></div>
-            <div className="col-span-3 grid grid-cols-2 gap-4">
-               <div><label className="text-xs text-slate-400">Lot Size</label><input type="number" step="any" value={tradeForm.size} onChange={e=>setTradeForm({...tradeForm,size:e.target.value})} className="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-white"/></div>
-               <div><label className="text-xs text-slate-400">P&L $</label><input type="number" step="any" value={tradeForm.pnl} onChange={e=>setTradeForm({...tradeForm,pnl:e.target.value})} className={`w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 ${tradeForm.pnl>0?'text-green-400':'text-red-400'}`}/></div>
-            </div>
+            <div><label className="text-xs text-slate-400">P&L $</label><input type="number" step="any" value={tradeForm.pnl} onChange={e=>setTradeForm({...tradeForm,pnl:e.target.value})} className={`w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 ${tradeForm.pnl>0?'text-green-400':'text-red-400'}`}/></div>
           </div>
           <div className="grid grid-cols-2 gap-4">
              <div><label className="text-xs text-slate-400">Emotion</label><select value={tradeForm.emotion} onChange={e=>setTradeForm({...tradeForm,emotion:e.target.value})} className="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-white">{EMOTIONS.map(e=><option key={e}>{e}</option>)}</select></div>
              <div><label className="text-xs text-slate-400">Mistake</label><select value={tradeForm.mistake} onChange={e=>setTradeForm({...tradeForm,mistake:e.target.value})} className="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-white">{COMMON_MISTAKES.map(m=><option key={m}>{m}</option>)}</select></div>
           </div>
-          <div className="grid grid-cols-2 gap-4">
-             <div><label className="text-xs text-slate-400">Status</label><select value={tradeForm.status} onChange={e=>setTradeForm({...tradeForm,status:e.target.value})} className="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-white"><option>Open</option><option>Closed</option><option>Pending</option></select></div>
-             <div><label className="text-xs text-slate-400">Strategy</label><select value={tradeForm.strategyId} onChange={e=>setTradeForm({...tradeForm,strategyId:e.target.value})} className="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-white">{strategies.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></div>
-          </div>
+          <div><label className="text-xs text-slate-400">Status</label><select value={tradeForm.status} onChange={e=>setTradeForm({...tradeForm,status:e.target.value})} className="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-white"><option>Open</option><option>Closed</option><option>Pending</option></select></div>
           <div><label className="text-xs text-slate-400">Reason</label><input type="text" value={tradeForm.entryReason} onChange={e=>setTradeForm({...tradeForm,entryReason:e.target.value})} className="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-white" placeholder="Why did you take this?"/></div>
           <div><label className="text-xs text-slate-400">Notes</label><textarea rows="2" value={tradeForm.notes} onChange={e=>setTradeForm({...tradeForm,notes:e.target.value})} className="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-white resize-none"/></div>
           <button type="submit" className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3 rounded-lg flex justify-center items-center gap-2"><Save size={18}/> {editingTrade?'Update':'Log'}</button>
